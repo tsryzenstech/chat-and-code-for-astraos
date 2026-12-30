@@ -1,0 +1,48 @@
+// The way to the engine beside the app (bin/engine.py), which is asked and answers, and what it tells by itself.
+var engine = none
+var asks = [:]
+var nth = 0
+var falls = []
+var leaving = false
+var spared = false
+state broken = ""
+
+func begin_() {
+    for f in ["marks.py", "coder.py", "libs.tar.gz", "LICENCES.txt"] { try app.program(f) }
+    let p = try app.program("engine.py"); let l = app.env("CHAT_LIBS") == none ? try app.program("libs.tar.gz") : ""; if p == none or l == none { broken = "This app does not run on this kind of computer"; return }
+    // (up to astraOS 27.1.2 "Now playing" writes over the first functions that an app has given away: these are for it)
+    if not spared { spared = true; for i in 0..2 { try process.start(["true"], onEnd: { c in none }) { s in none } } }
+    try { engine = process.start(["python3", p, files.path("app:"), l], onEnd: { c in ended(c) }) { s in hear(s) }; spawn { let k = try secret.get("key"); try do_("key", [key: k ?? ""]); fresh_() } } catch e { broken = str(e) }
+}
+func ended(c) {
+    engine = none; let l = asks; asks = [:]
+    for k, g in l { g.open([wrong: "The part that does the work has stopped"]) }
+    if leaving { return }
+    busy = [:]; falls = falls.filter({ it > now() - 60 }); falls.add(now())
+    if falls.count > 4 { broken = "The part that does the work stops again and again"; return }
+    spawn { sleep(falls.count); if engine == none { begin_() } }
+}
+func hear(s) { let m = try s.json(); if m == none { return }; if m.on != none { told(m); return }; let g = asks[str(m.id)]; if g != none { asks.remove(str(m.id)); g.open(m) } }
+func do_(what, with = [:]) {
+    if engine == none { throw t("The part that does the work has stopped") }
+    nth += 1; let k = str(nth); let g = gate(); asks[k] = g
+    let q = with.copy(); q["do"] = what; q["id"] = nth; engine.write(json(q, line: true) + "\n")
+    let r = g.wait(); if (r.wrong ?? "") != "" { throw t(r.wrong) }
+    return r["is"]
+}
+
+// What the engine tells: a piece of a talk is new or has grown, a talk is busy, a question waits for the person
+func told(m) { let k = m.on
+    if k == "item" { if m.c == cur { let x = dress(m["is"]); if m.n < items.count { items[m.n] = x } else { items.add(x) }; items = items } }
+    else if k == "begun" { if m.tag == tag { cur = m.c; items = []; talk = m.head; todo = []; retry = ""; if side == "code" { works.insert(0, m.head); works = works } else { chats.insert(0, m.head); chats = chats } } }
+    else if k == "cut" { if m.c == cur { items = items.take(m.n) } }
+    else if k == "busy" { busy[m.c] = m["is"]; busy = busy; retry = ""; if m.head != none { put_(m.head) }; if not m["is"] and not win_.active { notify(m.head.title, t("The answer is there"), symbol: "chat-circle") } }
+    else if k == "asks" { if not win_.active { notify(m.title, t("Waits for your answer: {}", m.what), symbol: "question") } }
+    else if k == "todo" { if m.c == cur { todo = m["is"] } }
+    else if k == "ways" { ways = m.models; commands = m.commands }
+    else if k == "init" { if m.c == cur and talk != none { if m.mode != "" { talk.mode = m.mode }; if m.model != "" { ran = m.model }; talk = talk } }
+    else if k == "retry" { if m.c == cur { retry = t("Trying again ({} of {})", m.n, m.of) } }
+}
+func put_(h) { let l = h.folder == none ? chats : works; let i = l.findIndex({ it.id == h.id }); if i != none { l[i] = h } else { l.insert(0, h) }; let o = l.sorted({ -it.at }); if h.folder == none { chats = o } else { works = o }; if cur == h.id { talk = h } }
+let PAL = [#d9dce6, #7f869a, #9ed08f, #e5b07b, #b9a3ff, #7cc4ff, #ff8a8a, #8fdc9c]
+func dress(x) { if x.blocks != none { for b in x.blocks { if b.k == "code" { for c in b.c { c.color = PAL[c.c]; c.mono = true } } } }; return x }

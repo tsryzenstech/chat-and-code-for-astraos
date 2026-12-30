@@ -1,0 +1,75 @@
+app "Chat & Code (for astraOS)"
+// Chats with Claude and work with Claude Code, at home on astraOS. It is not made by Anthropic.
+state remark = none
+state win_ = [active: true]
+state key_ = ""
+state term = none
+
+on start { begin_() }
+on reopen { open("main") }
+on quit { leaving = true; if engine != none { engine.end() } }
+every 1 { if remark != none and now() - remark.at > 3.6 { remark = none } }
+func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
+component toast() { row(gap: 10) { symbol(remark.sym, 17).color(remark.bad ? #ff9f0a : IRIS); text((remark.text), 13).weight(550).lines(4).maxWidth(460) }.padding(17, 11).round(22).glass(.panel).border(.line, 1).shadow(20, 8) }
+
+// ---- signing in: always with the program that Anthropic made for it, or with a key of one's own
+func term_(cmd, then) { try { term = process.terminal(cmd, in: files.path("~"), onEnd: { c in spawn { sleep(0.6); term = none; then() } }) } catch e { hint_(str(e), "warning.fill", true) } }
+func saveKey() { let k = key_.trim(); if k == "" { return }; spawn { try { do_("key", [key: k]); let r = do_("models"); if r["in"] { secret.set("key", k); key_ = ""; sheet_ = ""; in_ = true; list_ = r.models; first = r.first; if not list_.some({ it.id == me_.model }) { me_.model = first }; hint_("Signed in", "check-circle") } else { do_("key", [key: ""]); hint_((r.why ?? "") == "" ? "The key or the sign-in is not accepted" : r.why, "warning.fill", true) } } catch e { hint_(str(e), "warning.fill", true) } } }
+component step_(name, words_) { column(gap: 4, align: .start) { text(name, 15).weight(680); text(words_, 13).color(.text2).leading(1.4) }.fillWidth() }
+component cmd_(s) { row(gap: 10) { text((s), 12.5).mono().color(#d9dce6).fillWidth(); iconButton("copy", tip: "Copy") { clip.set(s); hint_("Copied", "copy") } }.padding(14, 8).round(11).background(INK) }
+component keySheet() { column(gap: 18, align: .fill) { text("Sign in for the chat", 21).weight(760); text("Chats go to the Claude API. It belongs to the Claude Console, is paid by use, and is something other than a plan on claude.ai.", 13.5).color(.text2).leading(1.4)
+    step_(t("With the browser"), t("Anthropic’s own tool `ant` opens the Claude Console, where you sign in. No key is needed.").replace("`", "")); if antAt == none { ring(none, 18) } else if antAt == "" { cmd_("curl -fsSL https://platform.claude.com/install/ant.sh | sh"); row(gap: 9) { button("Install and sign in", style: .main) { term_(["sh", "-c", "curl -fsSL https://platform.claude.com/install/ant.sh | sh && ~/.local/bin/ant auth login"], { ant_(); models_(); if in_ == true { sheet_ = "" } }) }; small(t("This runs Anthropic’s installer in a terminal you can see.")) } } else { row { button("Sign in…", style: .main) { let a = antAt; term_([a, "auth", "login"], { models_(); if in_ == true { sheet_ = "" } }) }; gap() } }
+    divider(); step_(t("With an API key"), t("You make one in the Claude Console. It is kept where no other app can read it, and goes only to Anthropic.")); row(gap: 9) { field($key_, hint: "sk-ant-…", secret: true, onEnter: { v in saveKey() }).fillWidth(); button("Save", disabled: key_.trim() == "") { saveKey() } }; row(gap: 9) { button("Claude Console") { app.open("https://platform.claude.com/settings/keys") }; button("Open claude.ai in the browser") { app.open("https://claude.ai") }; gap(); button("Close") { sheet_ = "" } } }.onShow { ant_() } }
+state antAt = none
+func ant_() { spawn { antAt = try do_("ant") ?? "" } }
+component installSheet() { column(gap: 18, align: .fill) { text("Get Claude Code", 21).weight(760); text("The coding side starts the Claude Code of this computer, as Anthropic publishes it. This is Anthropic’s installer; its terms are at claude.com.", 13.5).color(.text2).leading(1.4); cmd_("curl -fsSL https://claude.ai/install.sh | bash"); row(gap: 9) { button("About Claude Code") { app.open("https://code.claude.com/docs") }; gap(); button("Close") { sheet_ = "" }; button("Install", style: .main) { term_(["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"], { prog_(); if prog?.path != "" { sheet_ = prog["in"] ? "" : "login" } }) } } } }
+component loginSheet() { column(gap: 18, align: .fill) { text("Sign in to Claude Code", 21).weight(760); text("Claude Code asks for this itself, in a terminal, and opens the browser. This app does not see what you enter.", 13.5).color(.text2).leading(1.4); row(gap: 9) { button("Close") { sheet_ = "" }; gap(); button("With the Claude Console") { login_("--console") }; button("With a Claude plan", style: .main) { login_("--claudeai") } } } }
+func login_(how) { let p = prog?.path ?? ""; if p != "" { term_([p, "auth", "login", how], { prog_(); if prog["in"] { sheet_ = ""; hint_("Signed in", "check-circle") } }) } }
+
+let WHAT = [
+    ["Not affiliated", "This is not an official app. Anthropic neither made, approves nor supports it. “Claude” and “Claude Code” are trademarks of Anthropic, PBC and only say what the app works with. That is also why it has a name and an icon of its own."],
+    ["Chat", "Messages go to the Claude API through Anthropic’s library for Python, with your own sign-in or key, and are billed to your Claude Console account. Anthropic does not let other apps use the plans of claude.ai for this."],
+    ["Code", "This side starts the Claude Code that is installed on this computer, unchanged, and shows what it does. You sign in to it yourself, with a plan or with the Claude Console. It works in the folder you choose and asks before it changes or runs something, unless you tell it otherwise."],
+    ["What stays here", "Your talks are files on this computer, in the folder of this app. Claude Code keeps its own record of its sessions too, in your home folder. Anthropic gets what is sent with each message."],
+    ["Can be wrong", "Answers can be wrong. Look at commands and changes before you say yes."],
+    ["Made with", "Anthropic’s library for Python (MIT) and what it needs: pydantic, httpx2, anyio, jiter and others. Their licences are in the app."],
+    ["Free software", "GNU GPL 3 or later."]]
+component fact(name, words_) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words_, 12.5).color(.text2) }.fillWidth() }
+component infoBody() { column(gap: 14, align: .fill) {
+    row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2, align: .start) { text("Chat & Code (for astraOS)", 16).weight(650); small(t("Version {}", app.version)); small(t("An unofficial app, not affiliated with {}.", "Anthropic")) } }
+    column(gap: 13, align: .start) { for f in WHAT { fact(t(f[0]), t(f[1])) } }.padding(18, 16).round(14).background(.field).fillWidth()
+    for l in [["Source of this app", "https://github.com/tsryzenstech/chat-and-code-for-astraos"], ["Claude Console", "https://platform.claude.com"], ["Claude Code", "https://code.claude.com/docs"], ["Terms of Anthropic", "https://www.anthropic.com/legal"]] { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).round(8).hover().press(0.97).onTap { app.open(l[1]) } }
+} }
+component settingsSheet() { column(gap: 16, align: .fill) { row { text("Settings", 21).weight(760); gap(); iconButton("x", tip: "Close") { sheet_ = "" } }; scroll { column(gap: 18, align: .fill) {
+    group("Chat") { setting("Claude API", sub: in_ == true ? t("Signed in") : t("Nobody is signed in")) { row(gap: 8) { if in_ == true and (try secret.get("key") ?? "") != "" { button("Forget the key…", style: .red) { if confirm("Forget the key?", "It goes from this computer. In the Claude Console it stays until you delete it there.", yes: "Forget", red: true) { secret.set("key", ""); in_ = false; list_ = none; spawn { do_("key", [key: ""]); models_() } } } }; button(in_ == true ? "Change…" : "Sign in…") { sheet_ = "key" } } } }
+    column(gap: 7, align: .fill) { text("What Claude should know about you, in new chats", 13).weight(600).padding(4, 0); composer($me_.about, hint: "For example: I write in Italian and like short answers.", lines: 8, size: 14).padding(14, 11).round(14).background(.field) }
+    group("Code") { setting("Claude Code", sub: prog == none ? "" : prog.path == "" ? t("Not on this computer") : t("Version {}", prog.version) + "  ·  " + (prog["in"] ? t("Signed in") : t("Nobody is signed in"))) { if prog != none { button(prog.path == "" ? "Get it…" : prog["in"] ? "Sign in again…" : "Sign in…") { sheet_ = prog.path == "" ? "install" : "login" } } } }
+    infoBody() } }.fill() }.height(min(620, win.height - 130)) }
+window info "App Info", width: 500, height: 660, minWidth: 380 { scroll { infoBody().padding(22).padding(top: 48) }.fill() }
+
+window main "Chat & Code (for astraOS)", width: 1180, height: 800, minWidth: 760, minHeight: 520 {
+    let wide = win.width > 860; let w = win.width - 252; if win_.active != win.active { win_.active = win.active }
+    stack { row(gap: 0, align: .fill) { side_list(); column(gap: 0, align: .center) {
+            row(gap: 10) { if talk != none { text((talk.title), 14).weight(650).lines(1); if talk.folder != none { row(gap: 6) { symbol("folder", 13).color(.text2); text((talk.folder.split("/").last), 12.5).color(.text2).lines(1); if branch != "" { symbol("git-branch", 13).color(.text2); text((branch), 12.5).color(.text2).lines(1) } }.padding(10, 5).round(12).background(.field).hover().press(0.95).tip(talk.folder).onTap { app.open(talk.folder) } } }; gap() }.padding(24, 0).height(52).fillWidth().titlebar()
+            if broken != "" { nothing("warning-circle", "This did not work", t(broken)) } else if cur == none { hello_(w) } else { talk_(w) }
+            if cur != none and side == "code" { todo_(w) }; write_(w); text("Claude can be wrong. Check what matters.", 11).color(.text3).padding(0, 7)
+        }.fill().background(.window) }.fill()
+        if ren != none { sheet(close: { ren = none }, width: 400) { column(gap: 14, align: .fill) { text("Rename", 18).weight(720); field($words4, onEnter: { v in rename_() }).focus(); row(gap: 8) { gap(); button("Cancel") { ren = none }; button("Save", style: .main) { rename_() } } } } }
+        if why != none { sheet(close: { why = none }, width: 460) { column(gap: 14, align: .fill) { text("What should be different?", 18).weight(720); composer($words3, hint: "Say it in your words", lines: 8, size: 14.5, onEnter: { no_() }).focus().padding(14, 11).round(14).background(.field); row(gap: 8) { gap(); button("Cancel") { why = none }; button("Send", style: .main) { no_() } } } } }
+        if sheet_ != "" { sheet(close: { if term == none { sheet_ = "" } }, width: 580) { if sheet_ == "key" { keySheet() } else if sheet_ == "install" { installSheet() } else if sheet_ == "login" { loginSheet() } else { settingsSheet() } } }
+        if term != none { sheet(close: { try term.stop(); term = none }, width: 760) { column(gap: 10, align: .fill) { terminal(term).height(400).round(12).clip().focus(); row { small(t("When it is finished, this closes by itself.")); gap(); button("Close") { try term.stop(); term = none } } } } }
+        if remark != none { toast().at(0.5, 1).offset(0, -120).enter(.pop).exit(.fade) }
+    }.fill().key("escape") { if sheet_ != "" { sheet_ = "" } else if again_ != none { again_ = none } else { halt_() } }
+}
+func rename_() { let h = ren; let s = words4.trim(); ren = none; if s != "" { h.title = s; chats = chats; works = works; spawn { try { if h.folder != none { do_("set", [c: h.id, name: s]) } else { do_("name", [c: h.id, name: s]) } } catch e { hint_(str(e), "warning.fill", true) } } } }
+func no_() { let x = why; let s = words3.trim(); why = none; yes_(x, false, why_: s == "" ? "" : "The person said no: " + s) }
+menu "Talk" {
+    command(side == "chat" ? "New chat" : "New task", symbol: "note-pencil", keys: "cmd+n") { new_() }
+    command("Add files…", symbol: "plus", keys: "cmd+o") { add_() }
+    command("Stop", symbol: "stop", keys: "cmd+.", disabled: cur == none or busy[cur] != true) { halt_() }
+}
+menu "Go" {
+    command("Chat", symbol: "chat-circle", keys: "cmd+1") { side_("chat") }; command("Code", symbol: "code", keys: "cmd+2") { side_("code") }
+    command("Search", symbol: "magnifying-glass", keys: "cmd+f") { win.focus("find") }
+    line(); command("Settings…", symbol: "gear-six", keys: "cmd+,") { sheet_ = "settings" }; command("App Info", symbol: "info") { open("info") }
+}

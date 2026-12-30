@@ -1,0 +1,26 @@
+{
+  "id": "chat-and-code-for-astraos",
+  "name": "Chat & Code (for astraOS)",
+  "version": "1.0",
+  "author": "ryzen's tech!",
+  "about": "Chat with Claude and let Claude Code work in your folders, in windows drawn for astraOS with Bubble Motion. Chats go to the Claude API with your own key or sign-in; the coding part runs the Claude Code you have installed. Unofficial app, not made or endorsed by Anthropic.",
+  "icon": "icon.png",
+  "category": "develop",
+  "words": [
+    "claude",
+    "ai",
+    "chat",
+    "code",
+    "assistant",
+    "anthropic",
+    "opus",
+    "sonnet",
+    "programming"
+  ],
+  "allow": [
+    "programs",
+    "network",
+    "files"
+  ],
+  "system": "27.1"
+}

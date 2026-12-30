@@ -1,0 +1,78 @@
+// The two sides of the app and what one writes in
+save side = "chat"
+save me_ = [model: "", effort: "medium", web: false, about: "", folder: "", mode: "default", cmodel: "", ceffort: ""]
+save folders = []        // where the coding part has worked, the last first
+save trusted = []
+state chats = []
+state works = []
+state cur = none         // the talk that is open
+state talk = none
+state items = []
+state busy = [:]
+state todo = []
+state words = ""
+state files_ = []
+state tag = ""
+state retry = ""
+state ran = ""
+state list_ = none       // the models of the API
+state in_ = none         // whether one is signed in to the API: true, false or not known yet
+state first = ""
+state prog = none        // the Claude Code of this computer
+state ways = []
+state commands = []
+state find = ""
+state found = none
+state sheet_ = ""
+state branch = ""
+let EFFORTS = [low: "Quick", medium: "Balanced", high: "Thorough", xhigh: "Very thorough", max: "The most it can"]
+let MODES = [[id: "default", name: "Ask each time", sym: "hand"], [id: "acceptEdits", name: "Change files freely", sym: "pencil-simple"], [id: "plan", name: "Only plan", sym: "list-checks"], [id: "auto", name: "Decide by itself", sym: "lightning"]]
+
+func fresh_() { try { chats = do_("chats"); works = do_("works") } catch e { hint_(str(e), "warning.fill", true) }; spawn { models_() }; spawn { prog_() } }
+func models_() { try { let r = do_("models"); in_ = r["in"]; if in_ { list_ = r.models; first = r.first; if not list_.some({ it.id == me_.model }) { me_.model = first } } else if (r.why ?? "") != "" { hint_(r.why, "warning.fill", true) } } catch e { if in_ == none { in_ = false }; hint_(str(e), "warning.fill", true) } }
+func prog_() { try { prog = do_("prog"); if prog.path != "" and ways.empty { ways = do_("ways").models } } catch e { hint_(str(e), "warning.fill", true) } }
+func new_() { cur = none; talk = none; items = []; todo = []; files_ = []; again_ = none; shown = 60; retry = ""; branch = ""; spawn { sleep(0.1); win.focus("words") } }
+func side_(s) { if s != side { side = s; new_(); find = ""; found = none } }
+func see_(h) { cur = h.id; talk = h; items = []; todo = []; again_ = none; shown = 60; retry = ""; let id = h.id; let c = h.folder != none; spawn { try { let r = do_(c ? "worked" : "show", [c: id]); if cur == id { items = r.items.map({ dress(it) }); busy[id] = r.busy; busy = busy; if c { todo = r.todo; branch = r.branch } else { me_.model = r.model; me_.effort = r.effort } } } catch e { hint_(str(e), "warning.fill", true) }; sleep(0.1); win.focus("words") } }
+func send_() { let s = words.trim(); if s == "" and files_.empty or cur != none and busy[cur] == true { return }
+    if side == "chat" { if in_ != true { sheet_ = "key"; return } } else { if prog == none or prog.path == "" { sheet_ = "install"; return }; if not prog["in"] { sheet_ = "login"; return }; if cur == none { if me_.folder == "" { folder_(); return }; if not trusted.has(me_.folder) { if not confirm(t("Do you trust the files in “{}”?", me_.folder.split("/").last), "Claude Code reads this folder and may run programs from it. Settings in the folder itself can start programs too, without asking. Say yes only if you know where it comes from.", yes: "I trust it") { return }; trusted.add(me_.folder) } } }
+    let f = files_; words = ""; files_ = []; tag = uuid(); let g = tag; let c = cur
+    spawn { try { if side == "chat" { do_("say", [c: c, tag: g, text: s, files: f, model: me_.model, effort: me_.effort, web: me_.web, about: me_.about]) } else { do_("work", [c: c, tag: g, text: s, files: f, folder: me_.folder, model: me_.cmodel, mode: me_.mode, effort: me_.ceffort]); folders = [me_.folder] + folders.filter({ it != me_.folder }).take(9) } } catch e { hint_(str(e), "warning.fill", true); if words == "" { words = s; files_ = f } } } }
+func redo_(n) { let s = n == none ? none : words2.trim(); again_ = none; let c = cur; spawn { try { do_("again", n == none ? [c: c, model: me_.model, effort: me_.effort] : [c: c, n: n, text: s, model: me_.model, effort: me_.effort]) } catch e { hint_(str(e), "warning.fill", true) } } }
+func halt_() { if cur != none and busy[cur] == true { let c = cur; spawn { try do_(side == "chat" ? "stop" : "halt", [c: c]) } } }
+func folder_() { spawn { let p = files.pick(folder: true); if p != none { me_.folder = files.path(p.path ?? p); new_() } } }
+func add_() { spawn { let l = files.pick(many: true); if l != none { for p in l { let f = files.path(p.path ?? p); if not files_.has(f) { files_.add(f) } } } } }
+func drop_(h) { if confirm(t("Delete “{}”?", h.title), h.folder != none ? "The talk goes; the files in the folder stay as they are." : "This cannot be undone.", yes: "Delete", red: true) { spawn { try { do_(h.folder != none ? "off" : "drop", [c: h.id]); if h.folder != none { works.removeWhere({ it.id == h.id }) } else { chats.removeWhere({ it.id == h.id }) }; if cur == h.id { new_() } } catch e { hint_(str(e), "warning.fill", true) } } } }
+func seek_() { let q = find.trim(); if q == "" { found = none; return }; if side == "code" { found = works.filter({ it.title.lower().has(q.lower()) or it.folder.lower().has(q.lower()) }); return }; spawn { sleep(0.2); if find.trim() == q { let r = try do_("seek", [w: q]); if find.trim() == q { found = r } } } }
+func short_(n) { let n = n ?? 0; let s = { v in v >= 100 ? str(round(v)) : (app.lang == "en" ? str(round(v, to: 1)) : str(round(v, to: 1)).replace(".", ",")) }; return n >= 1000000 ? t("{}M", s(n / 1000000)) : n >= 1000 ? t("{}K", s(n / 1000)) : str(n) }
+func setMode(m) { me_.mode = m; if cur != none { talk.mode = m; talk = talk; let c = cur; spawn { try do_("set", [c: c, mode: m]) } } }
+func setModel(m) { if side == "chat" { me_.model = m } else { me_.cmodel = m; if cur != none { talk.model = m; talk = talk; let c = cur; spawn { try do_("set", [c: c, model: m]) } } } }
+func setEffort(m) { if side == "chat" { me_.effort = m } else { me_.ceffort = m; if cur != none { talk.effort = m; talk = talk; let c = cur; spawn { try do_("set", [c: c, effort: m]) } } } }
+
+component pill_(sym, name, on) { row(gap: 6) { symbol(sym, 14).color(on ? IRIS : .text2); text(name, 12.5).weight(580).color(on ? IRIS : .text2).lines(1); symbol("caret-down", 10).color(.text3) }.padding(10, 0).height(30).round(15).hover().press(0.94) }
+/// Where one writes, with what the answer is made with
+component write_(w) { let on = cur != none and busy[cur] == true; let code = side == "code"; let ml = code ? ways : (list_ ?? []); let mid = code ? (talk?.model ?? me_.cmodel) : me_.model; let mo = ml.find({ it.id == mid }) ?? (code ? ml.first : none); let ef = code ? (talk?.effort ?? me_.ceffort) : me_.effort; let mode = MODES.find({ it.id == (talk?.mode ?? me_.mode) }) ?? MODES[0]
+    column(gap: 9, align: .fill) { if not files_.empty { scroll(across: true) { row(gap: 7) { for f in files_ { let p = f; chip_([name: f.split("/").last, pic: ["png", "jpg", "jpeg", "gif", "webp"].has(f.split(".").last.lower()) ? f : ""], { files_ = files_.filter({ it != p }) }).id(f) } } }.height(40) }
+        composer($words, hint: code ? "What shall be done?" : "Ask something…", lines: 12, size: 15.5, onEnter: { send_() }).id("words").focus().padding(6, 4)
+        row(gap: 2) { iconButton("plus", tip: "Add files") { add_() }
+            pill_("cube", mo?.name ?? t("Model"), false).menu { for m in ml { let i = m.id; command(m.name, on: m.id == mo?.id) { setModel(i) } } }
+            if mo != none and not mo.effort.empty { pill_("gauge", ef == "" ? t("Standard") : t(EFFORTS[ef]), false).menu { if code { command("Standard", on: ef == "") { setEffort("") } }; for e in mo.effort { let i = e; command(EFFORTS[e], on: ef == e) { setEffort(i) } } } }
+            if code { pill_(mode.sym, t(mode.name), mode.id != "default").menu { for m in MODES { let i = m.id; command(m.name, symbol: m.sym, on: m.id == mode.id) { setMode(i) } } } } else if cur == none { row(gap: 6) { symbol("globe", 14).color(me_.web ? IRIS : .text2); text("Web", 12.5).weight(580).color(me_.web ? IRIS : .text2) }.padding(10, 0).height(30).round(15).background(me_.web ? .field : #00000000).hover().press(0.94).tip("Let it search the web in this chat. Each search costs a little.").onTap { me_.web = not me_.web } } else if talk?.web == true { row(gap: 6) { symbol("globe", 14).color(IRIS); text("Web", 12.5).weight(580).color(IRIS) }.padding(10, 0) }
+            gap(); if on { stack { symbol("stop.fill", 15).color(.window) }.size(36, 36).round(18).background(.text).press(0.84).tip("Stop").onTap { halt_() }.enter(.pop) } else { let full = words.trim() != "" or not files_.empty; stack { symbol("arrow-up.bold", 17).color(#ffffff) }.size(36, 36).round(18).background(gradient(#7c6cff, #5546e0, kind: "slant")).opacity(full ? 1 : 0.4).scale(full ? 1 : 0.92).spring("bouncy").press(0.84).tip("Send").onTap { send_() } } } }.padding(11, 10).round(24).background(.card).border(.line, 1).shadow(26, 8, #00000022).width(min(800, w - 40)).onDrop { l in for p in (l.paths ?? [l]) { let f = files.path(p.path ?? p); if files.exists(f) and not files_.has(f) { files_.add(f) } } } }
+
+component hello_(w) { let code = side == "code"; column(gap: 20, align: .center) { gap(); stack { appIcon(84).round(20) }.enter(.pop); text(code ? t("What are we building?") : t("What is on your mind?"), 32).weight(780).center()
+    if code { if prog != none and prog.path == "" { text("This side works with Claude Code by Anthropic, which is not on this computer yet.", 14).color(.text2).center().maxWidth(480); button("Get Claude Code…", style: .main) { sheet_ = "install" } } else if prog != none and not prog["in"] { text("Claude Code is there, but nobody is signed in to it.", 14).color(.text2).center(); button("Sign in…", style: .main) { sheet_ = "login" } } else { row(gap: 9) { symbol("folder.fill", 19).color(IRIS); text((me_.folder == "" ? t("Choose a folder…") : me_.folder.split("/").last), 14.5).weight(620).lines(1); symbol("caret-down", 11).color(.text3) }.padding(17, 0).height(42).round(21).background(.field).hover().press(0.95).menu { for f in folders { let p = f; command((f.split("/").last), symbol: "folder", on: f == me_.folder) { me_.folder = p } }; if not folders.empty { line() }; command("Another folder…", symbol: "folder-open") { folder_() } } } }
+    else if in_ == false { text("To chat, sign in to the Claude Console or enter an API key of yours. What you use there is paid by use.", 14).color(.text2).center().maxWidth(480); row(gap: 9) { button("Sign in…", style: .main) { sheet_ = "key" }; button("Open claude.ai in the browser") { app.open("https://claude.ai") } } }
+    gap() }.fill() }
+component todo_(w) { let done = todo.filter({ it.s == "completed" }).count; if not todo.empty and done < todo.count { let at = todo.find({ it.s == "in_progress" }) ?? todo.find({ it.s != "completed" }); row(gap: 11) { ring(done / todo.count, 18); text((at.t), 13).weight(580).lines(1).fillWidth(); text((str(done) + "/" + str(todo.count)), 12.5).color(.text2).digits() }.padding(15, 9).round(16).background(.field).width(min(760, w - 70)).menu { for x in todo { command((x.t), symbol: x.s == "completed" ? "check-circle" : x.s == "in_progress" ? "arrow-right" : "circle") { none } } }.enter(.pop).exit(.pop) } }
+
+component one_(h) { let x = h; let on = cur == h.id; row(gap: 9) { column(gap: 1, align: .start) { text((h.title == "" ? t("Without a name") : h.title), 13.5).weight(on ? 650 : 500).lines(1); if h.folder != none { row(gap: 5) { symbol("folder", 11).color(.text3); text((h.folder.split("/").last), 11.5).color(.text2).lines(1) } } }.fillWidth(); if busy[h.id] == true { ring(none, 13) } }.padding(12, h.folder == none ? 8 : 7).round(11).background(on ? .field : #00000000).hover().press(0.97).onTap { see_(x) }.context { command("Rename…", symbol: "pencil-simple") { ren = x; words4 = x.title }; if x.folder != none { command("Open the folder", symbol: "folder-open") { app.open(x.folder) } }; line(); command("Delete…", symbol: "trash", red: true) { drop_(x) } } }
+state ren = none
+state words4 = ""
+component side_list() { let l = found ?? (side == "chat" ? chats : works); let day = now() - 86400; let new = l.filter({ it.at > day }); let old = l.filter({ it.at <= day }); column(gap: 4, align: .fill) { gap(46)
+    row(gap: 3) { for s in [["chat", "Chat", "chat-circle"], ["code", "Code", "code"]] { let k = s[0]; let on = side == k; row(gap: 7) { symbol(on ? s[2] + ".bold" : s[2], 16).color(on ? #ffffff : .text2); text(s[1], 13.5).weight(650).color(on ? #ffffff : .text2) }.center().fillWidth().height(34).round(17).background(on ? gradient(#7c6cff, #5546e0, kind: "slant") : #00000000).press(0.95).onTap { side_(k) } } }.padding(3).round(20).background(.field)
+    row(gap: 9) { symbol("note-pencil", 17).color(IRIS); text(side == "chat" ? t("New chat") : t("New task"), 14).weight(620) }.padding(12, 0).height(38).round(12).hover().press(0.96).padding(top: 6).onTap { new_() }
+    row(gap: 8) { symbol("magnifying-glass", 15).color(.text2); field($find, hint: "Search", bare: true, size: 13.5, onChange: { v in seek_() }).id("find").fillWidth(); if find != "" { iconButton("x", tip: "Clear") { find = ""; found = none } } }.padding(12, 0).height(34).round(11).background(.field)
+    scroll { column(gap: 2, align: .fill) { if not new.empty { text("Last 24 hours", 11.5).weight(650).color(.text3).padding(12, 6); for h in new { one_(h).id(h.id) } }; if not old.empty { text("Before", 11.5).weight(650).color(.text3).padding(12, 6); for h in old { one_(h).id(h.id) } } } }.fill()
+    row(gap: 11) { symbol("gear-six", 19); text("Settings", 13.5).lines(1) }.padding(12, 0).height(38).round(11).hover().press(0.96).onTap { sheet_ = "settings" }
+}.padding(11, 8).width(252).fillHeight() }
