@@ -1,0 +1,13 @@
+// What this app shows on a phone, and what is said about it. How it does so is in main.lyra, which all apps of this kind share
+// (mobile/clients/site of github.com/tnuproject/astraos).
+let NAME = "Chat & Code"
+let SITE = "https://claude.ai/new"
+let HOSTS = ["claude.ai", "claude.com", "anthropic.com"]
+let COMPANY = "Anthropic, PBC"
+/// The places in the bar below: symbol, name, address. None: the site has a bar of its own.
+let SECTIONS = [["chat-circle", "Chat", "https://claude.ai/new"], ["code", "Code", "https://claude.ai/code"], ["clock-counter-clockwise", "Chats", "https://claude.ai/recents"], ["folder", "Projects", "https://claude.ai/projects"]]
+let DRESS = ""
+let FACTS = [["Chat and code", "Chats with Claude, and Claude Code working on your repositories in the cloud, from the official site."], ["Signing in", "With your Claude account. Signing in with Google does not work inside other apps: use the code sent by email."], ["Only yours", "Sign-in and history are kept in this app, apart from your browser."]]
+/// What has to be known first, for a service that everybody has at a place of their own: a hint and a word about it.
+let ASKS = none
+let LINKS = [["github.com/tsryzenstech/chat-and-code-for-astraos", "https://github.com/tsryzenstech/chat-and-code-for-astraos"], ["claude.ai", "https://claude.ai/"]]
